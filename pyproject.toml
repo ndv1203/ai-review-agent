@@ -5,7 +5,9 @@ description = "Multi-agent AI code review system built spec-driven"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "google-genai>=1.10,<2",
     "pydantic>=2.10,<3",
+    "python-dotenv>=1.0,<2",
     "pyyaml>=6.0,<7",
 ]
 
@@ -27,7 +29,10 @@ packages = ["src/ai_review"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+addopts = "-q -m 'not real_llm' --strict-markers"
+markers = [
+    "real_llm: tests that make live paid/rate-limited LLM API calls (opt-in only)",
+]
 
 [tool.ruff]
 target-version = "py312"

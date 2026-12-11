@@ -3,6 +3,27 @@
 
 models:
   google:
+    gemini-3.5-flash-lite:
+      context_window: 1048576
+      max_output_tokens: 65536
+      supports_structured_output: true
+      supports_tool_calling: true
+      input_cost_per_1m_usd: 0.10
+      output_cost_per_1m_usd: 0.40
+    gemini-3.5-flash:
+      context_window: 1048576
+      max_output_tokens: 65536
+      supports_structured_output: true
+      supports_tool_calling: true
+      input_cost_per_1m_usd: 0.30
+      output_cost_per_1m_usd: 2.50
+    gemini-flash-latest:
+      context_window: 1048576
+      max_output_tokens: 65536
+      supports_structured_output: true
+      supports_tool_calling: true
+      input_cost_per_1m_usd: 0.30
+      output_cost_per_1m_usd: 2.50
     gemini-2.5-flash:
       context_window: 1048576
       max_output_tokens: 65536

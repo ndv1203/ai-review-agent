@@ -22,6 +22,7 @@
 | D-016 | Quy tắc git và GitHub: Conventional Commits, nhánh `<milestone>/<mô tả>`, một PR một mốc hoặc phần việc, squash merge, template PR và issue trong `.github/`, tiếng Anh, bật GitHub Ruleset bảo vệ `main` (sẵn sàng chuyển sang Merge Queue sau này) | Đã chốt | Xem `agent-rules/git-and-github.md` |
 | D-017 | CLI M0 `ai-review review --diff <target>` hỗ trợ cả đường dẫn file diff/patch lẫn git ref (kiểm tra file tồn tại trước, sau đó gọi `git diff <ref>`) | Đã chốt | Làm rõ giao diện CLI cho M0 |
 | D-018 | Dùng **Gemini API gói miễn phí** ở giai đoạn thử nghiệm ban đầu (có thể nâng cấp sau). Adapter `google` cần xử lý rate limit (retry + exponential backoff) và eval/benchmark hỗ trợ giãn nhịp gọi API | Đã chốt | Xem `04`, `05` |
+| D-019 | Chốt tên biến môi trường Gemini là `GEMINI_API_KEY`, dùng SDK chính thức `google-genai` (chỉ import trong `llm/adapters/google.py`) và `python-dotenv` để nạp `.env` cục bộ | Đã chốt | Xem `04`, `08`, `agent-rules/llm-usage.md` |
 
 > **Ghi chú đánh số:** danh sách câu hỏi cũ có 10 câu, bạn trả lời 9 mục. Mình đang hiểu "8. tiếng Anh" là ngôn ngữ comment (câu 9 cũ) và "9. chưa rõ" là cách đo ý kiến được chấp nhận (câu 10 cũ). Câu 8 cũ (quyền riêng tư) vì vậy còn mở, thể hiện ở D-015. Nếu mình hiểu sai thì báo lại.
 
