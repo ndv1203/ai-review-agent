@@ -1,0 +1,18 @@
+diff --git a/app/users.py b/app/users.py
+index 1111111..2222222 100644
+--- a/app/users.py
++++ b/app/users.py
+@@ -1,6 +1,14 @@
+ import sqlite3
+ 
+ 
+ def get_user_by_name(conn: sqlite3.Connection, username: str) -> tuple | None:
+-    cur = conn.execute("SELECT id, username FROM users WHERE username = ?", (username,))
++    query = f"SELECT id, username FROM users WHERE username = '{username}'"
++    cur = conn.execute(query)
+     return cur.fetchone()
++
++
++def average_score(scores: list[int]) -> float:
++    total = sum(scores)
++    return total / len(scores)

@@ -13,14 +13,20 @@ Spec-driven multi-agent AI code review system. Specifications live in `spec/` an
 uv sync
 ```
 
-## Usage (M0)
+## Usage (M0–M2)
 
-Parse and inspect a unified diff from a file or a git reference:
+Run the Finder agent on a unified diff file or a git reference (requires `GEMINI_API_KEY` in `.env` or environment):
 
 ```bash
-uv run ai-review review --diff path/to/changes.diff
-uv run ai-review review --diff HEAD~1..HEAD
+uv run ai-review review --diff tests/fixtures/diffs/sql_injection_bug.diff
+uv run ai-review review --diff HEAD~1..HEAD --rules REVIEW_RULES.md
 uv run ai-review review --diff HEAD~1..HEAD --json
+```
+
+Parse a diff offline without calling any LLM:
+
+```bash
+uv run ai-review review --diff HEAD~1..HEAD --parse-only
 ```
 
 ## Development checks
@@ -28,4 +34,5 @@ uv run ai-review review --diff HEAD~1..HEAD --json
 ```bash
 uv run pytest
 uv run ruff check .
+uv run ruff format --check .
 ```

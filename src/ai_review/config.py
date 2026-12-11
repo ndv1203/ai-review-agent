@@ -66,6 +66,7 @@ class AppConfig(BaseModel):
     limits: LimitsConfig = Field(default_factory=LimitsConfig)
     retry: RetryConfig = Field(default_factory=RetryConfig)
     metrics: MetricsConfig = Field(default_factory=MetricsConfig)
+    prompts_dir: str = Field(default="prompts", min_length=1)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
 

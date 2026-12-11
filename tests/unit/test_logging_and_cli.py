@@ -7,11 +7,52 @@ import json
 from pathlib import Path
 
 import pytest
+from pydantic import BaseModel
 
 from ai_review.cli import main
+from ai_review.llm.types import LLMResponse, Message, TokenUsage, ToolSpec
 from ai_review.logging_utils import configure_logging, get_run_logger
+from ai_review.schemas import FinderReport, Finding, LineRange
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+FIXTURES_DIR = REPO_ROOT / "tests" / "fixtures" / "diffs"
+
+
+class _StubFinderLLM:
+    def complete(
+        self,
+        messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+        response_schema: type[BaseModel] | None = None,
+        temperature: float = 0.0,
+        max_tokens: int = 4096,
+    ) -> LLMResponse:
+        report = FinderReport(
+            findings=[
+                Finding(
+                    id="F-001",
+                    file="app/users.py",
+                    line_range=LineRange(start=5, end=6),
+                    severity="blocker",
+                    category="security",
+                    title="SQL injection",
+                    code_snippet="cur = conn.execute(query)",
+                    explanation="Unsanitized interpolation in SQL query.",
+                    suggested_fix="Use parameterized query.",
+                    confidence=0.95,
+                )
+            ],
+            summary="Detected 1 SQL injection issue.",
+        )
+        return LLMResponse(
+            text=report.model_dump_json(),
+            parsed=report,
+            usage=TokenUsage(tokens_in=200, tokens_out=60, cost_estimate=0.000044),
+            latency_ms=85.0,
+            model="gemini-3.5-flash-lite",
+            provider="google",
+        )
 
 
 def test_json_logging_includes_run_id_and_pr_id() -> None:
@@ -27,7 +68,7 @@ def test_json_logging_includes_run_id_and_pr_id() -> None:
     assert record["step"] == "parse"
 
 
-def test_cli_review_diff_text_and_json(
+def test_cli_review_parse_only_text_and_json(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -55,6 +96,7 @@ diff --git a/foo.py b/foo.py
             str(REPO_ROOT / "models.yaml"),
             "--pr-id",
             "pr-99",
+            "--parse-only",
         ]
     )
     assert exit_code == 0
@@ -74,6 +116,7 @@ diff --git a/foo.py b/foo.py
             str(REPO_ROOT / "config.yaml"),
             "--models",
             str(REPO_ROOT / "models.yaml"),
+            "--parse-only",
             "--json",
         ]
     )
@@ -81,6 +124,50 @@ diff --git a/foo.py b/foo.py
     captured_json = capsys.readouterr()
     payload = json.loads(captured_json.out)
     assert payload["summary"] == {"total_files": 1, "total_additions": 1, "total_deletions": 0}
+
+
+def test_cli_review_runs_finder_text_and_json(capsys: pytest.CaptureFixture[str]) -> None:
+    diff_path = FIXTURES_DIR / "sql_injection_bug.diff"
+
+    exit_code = main(
+        [
+            "review",
+            "--diff",
+            str(diff_path),
+            "--config",
+            str(REPO_ROOT / "config.yaml"),
+            "--models",
+            str(REPO_ROOT / "models.yaml"),
+            "--rules",
+            str(REPO_ROOT / "REVIEW_RULES.md"),
+        ],
+        llm_client=_StubFinderLLM(),
+    )
+    assert exit_code == 0
+    captured = capsys.readouterr()
+    assert "Findings: 1" in captured.out
+    assert "[BLOCKER]" in captured.out
+    assert "app/users.py:5-6" in captured.out
+
+    exit_code_json = main(
+        [
+            "review",
+            "--diff",
+            str(diff_path),
+            "--config",
+            str(REPO_ROOT / "config.yaml"),
+            "--models",
+            str(REPO_ROOT / "models.yaml"),
+            "--rules",
+            str(REPO_ROOT / "REVIEW_RULES.md"),
+            "--json",
+        ],
+        llm_client=_StubFinderLLM(),
+    )
+    assert exit_code_json == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert len(payload["finder"]["report"]["findings"]) == 1
+    assert payload["finder"]["report"]["findings"][0]["severity"] == "blocker"
 
 
 def test_cli_review_returns_nonzero_on_invalid_diff(
@@ -95,6 +182,7 @@ def test_cli_review_returns_nonzero_on_invalid_diff(
             str(REPO_ROOT / "config.yaml"),
             "--models",
             str(REPO_ROOT / "models.yaml"),
+            "--parse-only",
         ]
     )
     assert exit_code == 1

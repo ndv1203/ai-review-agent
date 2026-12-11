@@ -23,7 +23,7 @@ Mỗi agent có: **mục đích, đầu vào, đầu ra (JSON schema), công c�
 ## 2.2 Finder (trong PR)
 - **Mục đích:** tìm vấn đề trong thay đổi dựa trên quy tắc review.
 - **Đầu vào:** diff, ngữ cảnh file liên quan, `REVIEW_RULES.md` của repo, báo cáo của Verifier.
-- **Đầu ra:** danh sách `finding` gồm `id, file, line_range, severity, category, title, explanation, suggested_fix, confidence`.
+- **Đầu ra:** danh sách `finding` gồm `id, file, line_range, severity, category, title, code_snippet, explanation, suggested_fix, confidence`.
 - **Ràng buộc:** chỉ báo vấn đề liên quan đến thay đổi. Mỗi finding phải trích được đoạn code cụ thể.
 
 ## 2.3 Pre-existing checker

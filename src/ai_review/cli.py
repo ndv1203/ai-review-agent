@@ -8,9 +8,13 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from ai_review.agents.finder import FinderAgent, FinderResult
 from ai_review.config import ConfigError, load_config
 from ai_review.diff_parser import DiffLoadError, load_diff
+from ai_review.llm.client import LLMClient, build_role_client
+from ai_review.llm.types import LLMError
 from ai_review.logging_utils import configure_logging, generate_run_id, get_run_logger
+from ai_review.metrics.tracker import MetricsRecorder
 from ai_review.schemas import ParsedDiff
 
 
@@ -24,7 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     review_parser = subparsers.add_parser(
         "review",
-        help="Parse and inspect a diff from a file or git reference",
+        help="Review (or parse) a diff from a file or git reference",
     )
     review_parser.add_argument(
         "--diff",
@@ -45,15 +49,32 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to models.yaml (default: models.yaml)",
     )
     review_parser.add_argument(
+        "--rules",
+        type=Path,
+        default=None,
+        help="Path to REVIEW_RULES.md (default: ./REVIEW_RULES.md if present)",
+    )
+    review_parser.add_argument(
+        "--context-root",
+        type=Path,
+        default=None,
+        help="Optional root directory to read surrounding file context",
+    )
+    review_parser.add_argument(
         "--pr-id",
         default="local",
         help="PR identifier attached to structured logs (default: local)",
     )
     review_parser.add_argument(
+        "--parse-only",
+        action="store_true",
+        help="Only parse and print diff structure without calling any LLM",
+    )
+    review_parser.add_argument(
         "--json",
         action="store_true",
         dest="as_json",
-        help="Print the parsed diff as formatted JSON",
+        help="Print the output as formatted JSON",
     )
     return parser
 
@@ -79,7 +100,51 @@ def format_diff_summary(parsed: ParsedDiff) -> str:
     return "\n".join(lines)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def format_finder_report(parsed: ParsedDiff, result: FinderResult) -> str:
+    """Format a human-readable Finder review report."""
+    lines = [
+        f"Source: {parsed.source}",
+        f"Files: {parsed.total_files} (+{parsed.total_additions} / -{parsed.total_deletions})",
+        f"Summary: {result.report.summary}",
+        f"Findings: {len(result.report.findings)}",
+    ]
+    if result.model:
+        lines.append(
+            f"LLM: {result.provider}/{result.model} | "
+            f"tokens={result.usage.tokens_in}in/{result.usage.tokens_out}out | "
+            f"est_cost=${result.usage.cost_estimate:.6f} | "
+            f"latency={result.latency_ms:.0f}ms"
+        )
+
+    for finding in result.report.findings:
+        loc = f"{finding.file}:{finding.line_range.start}-{finding.line_range.end}"
+        lines.append(
+            f"\n[{finding.severity.upper()}] ({finding.category}, "
+            f"conf={finding.confidence:.2f}) {finding.id}: {finding.title}"
+        )
+        lines.append(f"  Location: {loc}")
+        lines.append(f"  Code: {finding.code_snippet}")
+        lines.append(f"  Why: {finding.explanation}")
+        lines.append(f"  Fix: {finding.suggested_fix}")
+    return "\n".join(lines)
+
+
+def _read_optional_rules(rules_path: Path | None) -> str | None:
+    if rules_path is not None:
+        if not rules_path.is_file():
+            raise ConfigError(f"Review rules file not found: {rules_path}")
+        return rules_path.read_text(encoding="utf-8")
+    default_rules = Path("REVIEW_RULES.md")
+    if default_rules.is_file():
+        return default_rules.read_text(encoding="utf-8")
+    return None
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    llm_client: LLMClient | None = None,
+) -> int:
     """Run the ai-review CLI and return a process exit code."""
     parser = build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
@@ -106,6 +171,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     "config_path": str(args.config),
                     "models_path": str(args.models),
                     "diff_target": args.diff_target,
+                    "parse_only": args.parse_only,
                 }
             },
         )
@@ -128,16 +194,71 @@ def main(argv: Sequence[str] | None = None) -> int:
             },
         )
 
+        if args.parse_only:
+            if args.as_json:
+                payload = parsed.model_dump()
+                payload["summary"] = {
+                    "total_files": parsed.total_files,
+                    "total_additions": parsed.total_additions,
+                    "total_deletions": parsed.total_deletions,
+                }
+                print(json.dumps(payload, indent=2))
+            else:
+                print(format_diff_summary(parsed))
+            return 0
+
+        recorder: MetricsRecorder | None = None
+        try:
+            review_rules = _read_optional_rules(args.rules)
+            prompts_dir = Path(loaded_cfg.app.prompts_dir)
+            if not prompts_dir.is_absolute() and not prompts_dir.exists():
+                prompts_dir = args.config.resolve().parent / prompts_dir
+
+            if llm_client is None:
+                recorder = MetricsRecorder(db_path=loaded_cfg.app.metrics.db_path)
+                active_client: LLMClient = build_role_client(
+                    loaded_cfg,
+                    role="finder",
+                    run_id=run_id,
+                    pr_id=args.pr_id,
+                    metrics=recorder,
+                )
+            else:
+                active_client = llm_client
+
+            finder = FinderAgent(
+                llm_client=active_client,
+                prompt_path=prompts_dir / "finder.md",
+                run_id=run_id,
+                pr_id=args.pr_id,
+            )
+            result = finder.run(
+                parsed,
+                review_rules=review_rules,
+                context_root=args.context_root,
+            )
+        except (ConfigError, FileNotFoundError, ValueError, LLMError) as exc:
+            logger.error("Finder review failed: %s", exc)
+            return 1
+        finally:
+            if recorder is not None:
+                recorder.close()
+
         if args.as_json:
-            payload = parsed.model_dump()
-            payload["summary"] = {
-                "total_files": parsed.total_files,
-                "total_additions": parsed.total_additions,
-                "total_deletions": parsed.total_deletions,
+            payload = {
+                "run_id": run_id,
+                "pr_id": args.pr_id,
+                "source": parsed.source,
+                "diff_summary": {
+                    "total_files": parsed.total_files,
+                    "total_additions": parsed.total_additions,
+                    "total_deletions": parsed.total_deletions,
+                },
+                "finder": result.model_dump(),
             }
             print(json.dumps(payload, indent=2))
         else:
-            print(format_diff_summary(parsed))
+            print(format_finder_report(parsed, result))
         return 0
 
     parser.print_help(sys.stderr)
