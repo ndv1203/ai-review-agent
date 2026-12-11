@@ -36,6 +36,21 @@ class LimitsConfig(BaseModel):
     max_review_rounds: int = Field(default=3, gt=0)
 
 
+class RetryConfig(BaseModel):
+    """Retry and backoff settings for schema validation and transient API errors."""
+
+    max_schema_retries: int = Field(default=2, ge=0)
+    max_transient_retries: int = Field(default=3, ge=0)
+    backoff_base_seconds: float = Field(default=1.0, ge=0.0)
+    backoff_max_seconds: float = Field(default=30.0, ge=0.0)
+
+
+class MetricsConfig(BaseModel):
+    """Persistence settings for LLM usage metrics."""
+
+    db_path: str = Field(default=".ai-review-metrics.sqlite3", min_length=1)
+
+
 class LoggingConfig(BaseModel):
     """Logging configuration."""
 
@@ -49,6 +64,8 @@ class AppConfig(BaseModel):
     roles: dict[str, RoleModelConfig] = Field(min_length=1)
     fallbacks: dict[str, list[FallbackModelConfig]] = Field(default_factory=dict)
     limits: LimitsConfig = Field(default_factory=LimitsConfig)
+    retry: RetryConfig = Field(default_factory=RetryConfig)
+    metrics: MetricsConfig = Field(default_factory=MetricsConfig)
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
 
 

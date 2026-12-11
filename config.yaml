@@ -4,32 +4,32 @@
 roles:
   verifier:
     provider: google
-    model: gemini-2.5-flash
+    model: gemini-3.5-flash-lite
     temperature: 0.0
     max_tokens: 4096
   finder:
     provider: google
-    model: gemini-2.5-flash
+    model: gemini-3.5-flash-lite
     temperature: 0.0
     max_tokens: 4096
   preexisting:
     provider: google
-    model: gemini-2.5-flash
+    model: gemini-3.5-flash-lite
     temperature: 0.0
     max_tokens: 2048
   noise:
     provider: google
-    model: gemini-2.5-flash
+    model: gemini-3.5-flash-lite
     temperature: 0.0
     max_tokens: 2048
   risk:
     provider: google
-    model: gemini-2.5-flash
+    model: gemini-3.5-flash-lite
     temperature: 0.0
     max_tokens: 1024
   scorer:
     provider: google
-    model: gemini-2.5-flash
+    model: gemini-3.5-flash-lite
     temperature: 0.0
     max_tokens: 2048
 
@@ -39,6 +39,15 @@ fallbacks:
 limits:
   max_tokens_per_pr: 100000
   max_review_rounds: 3
+
+retry:
+  max_schema_retries: 2
+  max_transient_retries: 3
+  backoff_base_seconds: 1.0
+  backoff_max_seconds: 30.0
+
+metrics:
+  db_path: .ai-review-metrics.sqlite3
 
 logging:
   level: INFO
