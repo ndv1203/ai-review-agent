@@ -1,0 +1,25 @@
+diff --git a/app/orders.py b/app/orders.py
+index 6666666..7777777 100644
+--- a/app/orders.py
++++ b/app/orders.py
+@@ -1,14 +1,19 @@
+ import sqlite3
+ 
+ 
+ def legacy_lookup(conn: sqlite3.Connection, order_id: str) -> tuple | None:
+     # Pre-existing unsafe query untouched by this PR
+     return conn.execute(f"SELECT * FROM orders WHERE id = '{order_id}'").fetchone()
+ 
+ 
+ def calculate_discount(price: float, percent: float) -> float:
+-    return price * (1.0 - percent / 100.0)
++    # New bug introduced by this change: does not reject negative or >100 percent
++    if percent == 0:
++        return price
++    discounted = price - (price / percent)
++    return discounted
+ 
+ 
+ def format_label(name: str) -> str:
++    # Minor formatting change
+     return f"Order: {name.strip()}"
