@@ -40,6 +40,11 @@ limits:
   max_tokens_per_pr: 100000
   max_review_rounds: 3
 
+review:
+  max_comments_per_review: 10
+  drop_nit: true
+  min_confidence: 0.5
+
 retry:
   max_schema_retries: 2
   max_transient_retries: 3

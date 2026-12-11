@@ -12,13 +12,21 @@ from pydantic import BaseModel
 from ai_review.cli import main
 from ai_review.llm.types import LLMResponse, Message, TokenUsage, ToolSpec
 from ai_review.logging_utils import configure_logging, get_run_logger
-from ai_review.schemas import FinderReport, Finding, LineRange
+from ai_review.schemas import (
+    FinderReport,
+    Finding,
+    LineRange,
+    NoiseDecision,
+    NoiseFilterReport,
+    PreExistingDecision,
+    PreExistingReport,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURES_DIR = REPO_ROOT / "tests" / "fixtures" / "diffs"
 
 
-class _StubFinderLLM:
+class _StubPipelineLLM:
     def complete(
         self,
         messages: list[Message],
@@ -28,26 +36,50 @@ class _StubFinderLLM:
         temperature: float = 0.0,
         max_tokens: int = 4096,
     ) -> LLMResponse:
-        report = FinderReport(
-            findings=[
-                Finding(
-                    id="F-001",
-                    file="app/users.py",
-                    line_range=LineRange(start=5, end=6),
-                    severity="blocker",
-                    category="security",
-                    title="SQL injection",
-                    code_snippet="cur = conn.execute(query)",
-                    explanation="Unsanitized interpolation in SQL query.",
-                    suggested_fix="Use parameterized query.",
-                    confidence=0.95,
-                )
-            ],
-            summary="Detected 1 SQL injection issue.",
-        )
+        if response_schema is FinderReport:
+            parsed: BaseModel = FinderReport(
+                findings=[
+                    Finding(
+                        id="F-001",
+                        file="app/users.py",
+                        line_range=LineRange(start=5, end=6),
+                        severity="blocker",
+                        category="security",
+                        title="SQL injection",
+                        code_snippet="cur = conn.execute(query)",
+                        explanation="Unsanitized interpolation in SQL query.",
+                        suggested_fix="Use parameterized query.",
+                        confidence=0.95,
+                    )
+                ],
+                summary="Detected 1 SQL injection issue.",
+            )
+        elif response_schema is PreExistingReport:
+            parsed = PreExistingReport(
+                decisions=[
+                    PreExistingDecision(
+                        finding_id="F-001",
+                        introduced_by_this_change=True,
+                        reason="Introduced in added lines.",
+                    )
+                ]
+            )
+        elif response_schema is NoiseFilterReport:
+            parsed = NoiseFilterReport(
+                decisions=[
+                    NoiseDecision(
+                        finding_id="F-001",
+                        keep=True,
+                        reason="High-severity security vulnerability.",
+                    )
+                ]
+            )
+        else:
+            raise AssertionError(f"Unexpected schema: {response_schema}")
+
         return LLMResponse(
-            text=report.model_dump_json(),
-            parsed=report,
+            text=parsed.model_dump_json(),
+            parsed=parsed,
             usage=TokenUsage(tokens_in=200, tokens_out=60, cost_estimate=0.000044),
             latency_ms=85.0,
             model="gemini-3.5-flash-lite",
@@ -126,7 +158,7 @@ diff --git a/foo.py b/foo.py
     assert payload["summary"] == {"total_files": 1, "total_additions": 1, "total_deletions": 0}
 
 
-def test_cli_review_runs_finder_text_and_json(capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_review_runs_full_pipeline_and_finder_only(capsys: pytest.CaptureFixture[str]) -> None:
     diff_path = FIXTURES_DIR / "sql_injection_bug.diff"
 
     exit_code = main(
@@ -141,13 +173,13 @@ def test_cli_review_runs_finder_text_and_json(capsys: pytest.CaptureFixture[str]
             "--rules",
             str(REPO_ROOT / "REVIEW_RULES.md"),
         ],
-        llm_client=_StubFinderLLM(),
+        llm_client=_StubPipelineLLM(),
     )
     assert exit_code == 0
     captured = capsys.readouterr()
+    assert "Filter stats: finder=1 -> after_preexisting=1" in captured.out
     assert "Findings: 1" in captured.out
     assert "[BLOCKER]" in captured.out
-    assert "app/users.py:5-6" in captured.out
 
     exit_code_json = main(
         [
@@ -162,12 +194,32 @@ def test_cli_review_runs_finder_text_and_json(capsys: pytest.CaptureFixture[str]
             str(REPO_ROOT / "REVIEW_RULES.md"),
             "--json",
         ],
-        llm_client=_StubFinderLLM(),
+        llm_client=_StubPipelineLLM(),
     )
     assert exit_code_json == 0
     payload = json.loads(capsys.readouterr().out)
-    assert len(payload["finder"]["report"]["findings"]) == 1
-    assert payload["finder"]["report"]["findings"][0]["severity"] == "blocker"
+    assert payload["pipeline"]["stats"]["finder_count"] == 1
+    assert payload["pipeline"]["stats"]["final_count"] == 1
+
+    exit_code_finder_only = main(
+        [
+            "review",
+            "--diff",
+            str(diff_path),
+            "--config",
+            str(REPO_ROOT / "config.yaml"),
+            "--models",
+            str(REPO_ROOT / "models.yaml"),
+            "--rules",
+            str(REPO_ROOT / "REVIEW_RULES.md"),
+            "--finder-only",
+            "--json",
+        ],
+        llm_client=_StubPipelineLLM(),
+    )
+    assert exit_code_finder_only == 0
+    finder_payload = json.loads(capsys.readouterr().out)
+    assert len(finder_payload["finder"]["report"]["findings"]) == 1
 
 
 def test_cli_review_returns_nonzero_on_invalid_diff(

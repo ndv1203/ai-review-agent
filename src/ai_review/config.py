@@ -36,6 +36,14 @@ class LimitsConfig(BaseModel):
     max_review_rounds: int = Field(default=3, gt=0)
 
 
+class ReviewPolicyConfig(BaseModel):
+    """Noise filtering and comment volume thresholds (spec/03-rules-and-risk.md)."""
+
+    max_comments_per_review: int = Field(default=10, gt=0)
+    drop_nit: bool = True
+    min_confidence: float = Field(default=0.5, ge=0.0, le=1.0)
+
+
 class RetryConfig(BaseModel):
     """Retry and backoff settings for schema validation and transient API errors."""
 
@@ -64,6 +72,7 @@ class AppConfig(BaseModel):
     roles: dict[str, RoleModelConfig] = Field(min_length=1)
     fallbacks: dict[str, list[FallbackModelConfig]] = Field(default_factory=dict)
     limits: LimitsConfig = Field(default_factory=LimitsConfig)
+    review: ReviewPolicyConfig = Field(default_factory=ReviewPolicyConfig)
     retry: RetryConfig = Field(default_factory=RetryConfig)
     metrics: MetricsConfig = Field(default_factory=MetricsConfig)
     prompts_dir: str = Field(default="prompts", min_length=1)
