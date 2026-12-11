@@ -41,7 +41,8 @@ Refs: M1, D-004
 - PR phải **liên kết issue** của mốc hoặc việc đó (`Closes #12`).
 - **Bằng chứng kiểm chứng là bắt buộc:** lệnh đã chạy và kết quả thật. Nếu có chạy gọi API thật thì ghi **chi phí thực tế**.
 - Nếu PR thay đổi spec hoặc Decision log, nêu rõ trong mô tả.
-- Cách merge **[ĐỀ XUẤT]**: squash merge để lịch sử `main` gọn, tiêu đề squash theo Conventional Commits.
+- Cách merge: **squash merge** để lịch sử `main` gọn, tiêu đề squash theo Conventional Commits (được cưỡng chế qua GitHub Ruleset `Require linear history`).
+- Bảo vệ nhánh `main`: bật GitHub Ruleset (chặn xóa nhánh, chặn force push, bắt buộc PR và resolve mọi review thread trước khi merge; bật thêm status check CI và chuẩn bị workflow trigger `merge_group` cho Merge Queue sau này).
 - Vì đây là dự án cá nhân, người dùng tự review và merge. Agent **không tự merge**.
 
 ## Issue

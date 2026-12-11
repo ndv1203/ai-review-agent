@@ -10,7 +10,7 @@ Giảm tối đa thời gian review của người mà **không làm tăng** s�
 - Có phân loại rủi ro để **người chỉ duyệt phần rủi ro cao**.
 - **Đo được** chất lượng của chính quy trình review, và so sánh nhiều LLM.
 
-## Mục tiêu dự án (giả định, cần xác nhận)
+## Mục tiêu dự án (đã chốt: D-006)
 Học và thử nghiệm, chạy trên repo thử. Ưu tiên đơn giản, dễ quan sát, dễ thay mô hình. Chưa cần đa người dùng hay thanh toán.
 
 ## Trong phạm vi MVP
