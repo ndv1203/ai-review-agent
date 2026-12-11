@@ -1,0 +1,15 @@
+diff --git a/app/math_utils.py b/app/math_utils.py
+new file mode 100644
+index 0000000..5555555
+--- /dev/null
++++ b/app/math_utils.py
+@@ -0,0 +1,8 @@
++def clamp(value: int, low: int, high: int) -> int:
++    """Clamp value to the inclusive range [low, high]."""
++    if low > high:
++        raise ValueError(f"low ({low}) must be <= high ({high})")
++    if value < low:
++        return low
++    if value > high:
++        return high
++    return value

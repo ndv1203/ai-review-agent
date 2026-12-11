@@ -49,6 +49,8 @@ retry:
 metrics:
   db_path: .ai-review-metrics.sqlite3
 
+prompts_dir: prompts
+
 logging:
   level: INFO
   json_format: true

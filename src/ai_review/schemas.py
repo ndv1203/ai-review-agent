@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class DiffLine(BaseModel):
@@ -76,3 +76,50 @@ class ParsedDiff(BaseModel):
     @property
     def total_deletions(self) -> int:
         return sum(file_diff.deletions for file_diff in self.files)
+
+
+Severity = Literal["blocker", "major", "minor", "nit"]
+FindingCategory = Literal[
+    "bug",
+    "security",
+    "performance",
+    "correctness",
+    "maintainability",
+    "testing",
+    "other",
+]
+
+
+class LineRange(BaseModel):
+    """1-indexed inclusive line range inside a file."""
+
+    start: int = Field(ge=1)
+    end: int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def _validate_order(self) -> LineRange:
+        if self.end < self.start:
+            raise ValueError(f"line_range.end ({self.end}) must be >= start ({self.start})")
+        return self
+
+
+class Finding(BaseModel):
+    """A single code review issue reported by the Finder agent (spec/02-agents.md)."""
+
+    id: str = Field(min_length=1)
+    file: str = Field(min_length=1)
+    line_range: LineRange
+    severity: Severity
+    category: FindingCategory
+    title: str = Field(min_length=1)
+    code_snippet: str = Field(min_length=1)
+    explanation: str = Field(min_length=1)
+    suggested_fix: str = Field(min_length=1)
+    confidence: float = Field(ge=0.0, le=1.0)
+
+
+class FinderReport(BaseModel):
+    """Structured output returned by the Finder agent."""
+
+    findings: list[Finding] = Field(default_factory=list)
+    summary: str = Field(min_length=1)
