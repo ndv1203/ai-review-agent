@@ -123,3 +123,91 @@ class FinderReport(BaseModel):
 
     findings: list[Finding] = Field(default_factory=list)
     summary: str = Field(min_length=1)
+
+
+class PreExistingDecision(BaseModel):
+    """Per-finding classification from the Pre-existing checker."""
+
+    finding_id: str = Field(min_length=1)
+    introduced_by_this_change: bool
+    reason: str = Field(min_length=1)
+
+
+class PreExistingReport(BaseModel):
+    """Structured output returned by the Pre-existing checker LLM call."""
+
+    decisions: list[PreExistingDecision] = Field(default_factory=list)
+
+
+class PreExistingFinding(BaseModel):
+    """Finding paired with its pre-existing classification."""
+
+    finding: Finding
+    introduced_by_this_change: bool
+    reason: str = Field(min_length=1)
+
+
+class NoiseDecision(BaseModel):
+    """Per-finding keep/drop decision from the Noise filter."""
+
+    finding_id: str = Field(min_length=1)
+    keep: bool
+    reason: str = Field(min_length=1)
+    merged_into: str | None = None
+
+
+class NoiseFilterReport(BaseModel):
+    """Structured output returned by the Noise filter LLM call."""
+
+    decisions: list[NoiseDecision] = Field(default_factory=list)
+
+
+class FilteredFinding(BaseModel):
+    """Finding paired with its noise-filter decision and optional merge target."""
+
+    finding: Finding
+    keep: bool
+    reason: str = Field(min_length=1)
+    merged_into: str | None = None
+
+
+class DismissedComment(BaseModel):
+    """Historical finding dismissed by the author in a prior review."""
+
+    file: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
+
+
+class FilterStats(BaseModel):
+    """Before/after finding counts recorded across the M3 filtering pipeline."""
+
+    finder_count: int = Field(default=0, ge=0)
+    finder_dropped_out_of_scope: int = Field(default=0, ge=0)
+    after_preexisting_count: int = Field(default=0, ge=0)
+    preexisting_dropped_count: int = Field(default=0, ge=0)
+    after_noise_llm_count: int = Field(default=0, ge=0)
+    noise_llm_dropped_count: int = Field(default=0, ge=0)
+    merged_duplicate_count: int = Field(default=0, ge=0)
+    nit_dropped_count: int = Field(default=0, ge=0)
+    low_confidence_dropped_count: int = Field(default=0, ge=0)
+    cap_dropped_count: int = Field(default=0, ge=0)
+    final_count: int = Field(default=0, ge=0)
+
+    @property
+    def total_dropped_count(self) -> int:
+        return max(0, self.finder_count - self.final_count)
+
+
+class ReviewPipelineResult(BaseModel):
+    """Full output of Finder -> Pre-existing checker -> Noise filter."""
+
+    summary: str = Field(min_length=1)
+    findings: list[Finding] = Field(default_factory=list)
+    preexisting_findings: list[PreExistingFinding] = Field(default_factory=list)
+    dropped_noise_findings: list[FilteredFinding] = Field(default_factory=list)
+    stats: FilterStats = Field(default_factory=FilterStats)
+    total_tokens_in: int = Field(default=0, ge=0)
+    total_tokens_out: int = Field(default=0, ge=0)
+    total_cost_estimate: float = Field(default=0.0, ge=0.0)
+    total_latency_ms: float = Field(default=0.0, ge=0.0)
